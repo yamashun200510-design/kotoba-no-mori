@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'press_feedback.dart';
 import 'rabbit_mascot.dart';
 import 'area_scene_painter.dart';
+import 'map_animation.dart';
 import 'stage_areas.dart';
 import 'stage_journey.dart';
 import 'stage_layout.dart';
@@ -82,15 +83,23 @@ class ForestStageMap extends StatefulWidget {
 }
 
 class _ForestStageMapState extends State<ForestStageMap>
-    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
+    with WidgetsBindingObserver {
   final scroll = ScrollController();
   static const markerWidth = 68.0;
   static const markerHeight = 64.0;
-  late final AnimationController ambience = AnimationController(
-    vsync: this,
-    duration: const Duration(seconds: 28),
-  );
   bool appActive = true;
+
+  /// The part of the map on screen, for the animation layer to draw (and
+  /// run) only where the player can see.
+  final viewport = ValueNotifier<Rect>(Rect.zero);
+  Size _viewportSize = Size.zero;
+  MapAnimationSpec? _spec;
+
+  void _updateViewport() {
+    final offset = scroll.hasClients ? scroll.offset : 0.0;
+    viewport.value = Offset(0, offset) & _viewportSize;
+  }
+
   late int lastFrontier;
 
   /// The area shown; it follows the current stage unless the player browses.
@@ -104,6 +113,7 @@ class _ForestStageMapState extends State<ForestStageMap>
         cached.nodes.containsKey(area.firstStage)) {
       return cached;
     }
+    _spec = null;
     return _layout = layoutArea(area, width);
   }
 
@@ -147,33 +157,13 @@ class _ForestStageMapState extends State<ForestStageMap>
     lastFrontier = widget.journey.frontier;
     area = areaOfStage(lastFrontier);
     WidgetsBinding.instance.addObserver(this);
+    scroll.addListener(_updateViewport);
     revealFrontier();
-  }
-
-  void syncAmbience() {
-    final enabled =
-        appActive &&
-        area.number == 1 &&
-        !widget.reduceMotion &&
-        !MediaQuery.disableAnimationsOf(context) &&
-        TickerMode.valuesOf(context).enabled;
-    if (enabled && !ambience.isAnimating) {
-      ambience.repeat();
-    } else if (!enabled && ambience.isAnimating) {
-      ambience.stop();
-    }
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    syncAmbience();
   }
 
   @override
   void didUpdateWidget(ForestStageMap oldWidget) {
     super.didUpdateWidget(oldWidget);
-    syncAmbience();
     if (lastFrontier != widget.journey.frontier) {
       lastFrontier = widget.journey.frontier;
       final next = areaOfStage(lastFrontier);
@@ -187,15 +177,16 @@ class _ForestStageMapState extends State<ForestStageMap>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    appActive = state == AppLifecycleState.resumed;
-    if (mounted) syncAmbience();
+    final active = state == AppLifecycleState.resumed;
+    if (active != appActive && mounted) setState(() => appActive = active);
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    ambience.dispose();
+    scroll.removeListener(_updateViewport);
     scroll.dispose();
+    viewport.dispose();
     super.dispose();
   }
 
@@ -350,6 +341,14 @@ class _ForestStageMapState extends State<ForestStageMap>
               // it: otherwise close stages overlap on narrow phones.
               final markerScale = (bounds.maxWidth / 400).clamp(.82, 1.0);
               final painted = layout.height - layout.legacyHeight;
+              final spec = _spec ??= placeholderAnimationSpec(area, layout);
+              final size = Size(bounds.maxWidth, bounds.maxHeight);
+              if (size != _viewportSize) {
+                _viewportSize = size;
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted) _updateViewport();
+                });
+              }
               double markerLeft(Offset node) => (node.dx - markerWidth / 2)
                   .clamp(0.0, bounds.maxWidth - markerWidth);
               return SingleChildScrollView(
@@ -413,19 +412,6 @@ class _ForestStageMapState extends State<ForestStageMap>
                             ),
                           ),
                         ),
-                        Positioned(
-                          left: 0,
-                          right: 0,
-                          top: painted,
-                          height: layout.legacyHeight,
-                          child: IgnorePointer(
-                            child: RepaintBoundary(
-                              child: CustomPaint(
-                                painter: _MapAmbiencePainter(ambience),
-                              ),
-                            ),
-                          ),
-                        ),
                         // Soft seam where the painted road continues upward.
                         Positioned(
                           left: 0,
@@ -450,6 +436,20 @@ class _ForestStageMapState extends State<ForestStageMap>
                           ),
                         ),
                       ],
+                      // Water sparkles, drifting particles and small
+                      // creatures over the static map (paused off screen and
+                      // with reduced motion).
+                      Positioned.fill(
+                        child: MapAnimationLayer(
+                          spec: spec,
+                          mapSize: Size(bounds.maxWidth, layout.height),
+                          viewport: viewport,
+                          enabled:
+                              appActive &&
+                              !widget.reduceMotion &&
+                              !MediaQuery.disableAnimationsOf(context),
+                        ),
+                      ),
                       if (allCleared)
                         Positioned(
                           top: 26,
@@ -548,134 +548,6 @@ class _ForestStageMapState extends State<ForestStageMap>
       ],
     );
   }
-}
-
-/// Small, transparent effects share normalized coordinates with the single
-/// map illustration, so they travel with it while the player scrolls.
-class _MapAmbiencePainter extends CustomPainter {
-  final Animation<double> clock;
-  _MapAmbiencePainter(this.clock) : super(repaint: clock);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final t = clock.value;
-    final paint = Paint()
-      ..isAntiAlias = true
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round;
-    Offset point(double x, double y) => Offset(x * size.width, y * size.height);
-
-    // Fine streams move down the waterfall and stay inside its blue area.
-    for (var i = 0; i < 7; i++) {
-      final travel = (t * .42 + i / 7) % 1;
-      final y = .105 + travel * .225;
-      final x = .305 + (i % 4) * .026 + math.sin(t * math.pi * 2 + i) * .006;
-      final start = point(x, y);
-      final middle = point(x + .004, y + .026);
-      final end = point(x, y + .038);
-      final path = Path()
-        ..moveTo(start.dx, start.dy)
-        ..quadraticBezierTo(middle.dx, middle.dy, end.dx, end.dy);
-      paint
-        ..color = const Color(0xB8E8FBFF).withValues(alpha: .33)
-        ..strokeWidth = math.max(1.2, size.width * .0022);
-      canvas.drawPath(path, paint);
-    }
-
-    // Gentle glints and ripples on the pools below the falls and bridge.
-    for (var i = 0; i < 5; i++) {
-      final phase = (t + i * .19) % 1;
-      paint
-        ..color = Colors.white.withValues(
-          alpha: .34 + .18 * math.sin(phase * math.pi),
-        )
-        ..strokeWidth = math.max(1.4, size.width * .0026);
-      for (final pool in [
-        (x: .35 + phase * .16, y: .385 + (i % 2) * .018, w: .032, h: .008),
-        (
-          x: .70 + ((phase + .45) % 1) * .17,
-          y: .525 + (i % 2) * .012,
-          w: .026,
-          h: .006,
-        ),
-      ]) {
-        canvas.drawArc(
-          Rect.fromCenter(
-            center: point(pool.x, pool.y),
-            width: size.width * pool.w,
-            height: size.height * pool.h,
-          ),
-          math.pi,
-          math.pi,
-          false,
-          paint,
-        );
-      }
-    }
-
-    // Sky highlights drift at a barely noticeable pace.
-    paint.style = PaintingStyle.fill;
-    for (var i = 0; i < 3; i++) {
-      final x = (.42 + i * .18 + t * .035) % 1.12 - .06;
-      paint.color = Colors.white.withValues(alpha: .17);
-      canvas.drawOval(
-        Rect.fromCenter(
-          center: point(x, .035 + i * .018),
-          width: size.width * .065,
-          height: size.height * .018,
-        ),
-        paint,
-      );
-    }
-
-    // A few visible leaf tips sway without moving or deforming the artwork.
-    for (var i = 0; i < 8; i++) {
-      final x = i.isEven ? .07 + (i % 4) * .052 : .79 + (i % 4) * .047;
-      final y = .18 + (i % 3) * .075;
-      canvas.save();
-      canvas.translate(size.width * x, size.height * y);
-      canvas.rotate(math.sin(t * math.pi * 2 + i * 1.7) * .28);
-      final leaf = Path()
-        ..moveTo(0, 0)
-        ..quadraticBezierTo(
-          -size.width * .012,
-          -size.height * .009,
-          0,
-          -size.height * .019,
-        )
-        ..quadraticBezierTo(size.width * .013, -size.height * .009, 0, 0)
-        ..close();
-      paint.color = const Color(0xFFB5D969).withValues(alpha: .72);
-      canvas.drawPath(leaf, paint);
-      canvas.restore();
-    }
-
-    // Three slow petals drift near the banks; no full-screen particle wash.
-    for (var i = 0; i < 3; i++) {
-      final phase = (t * .72 + i / 3) % 1;
-      final x = .22 + i * .27 + math.sin(phase * math.pi * 2 + i) * .018;
-      final y = .22 + phase * .40;
-      paint.color =
-          (i.isEven ? const Color(0xFFF5A8B5) : const Color(0xFFFFD875))
-              .withValues(alpha: .8);
-      canvas.save();
-      canvas.translate(size.width * x, size.height * y);
-      canvas.rotate(phase * math.pi * 2);
-      canvas.drawOval(
-        Rect.fromCenter(
-          center: Offset.zero,
-          width: size.width * .009,
-          height: size.height * .006,
-        ),
-        paint,
-      );
-      canvas.restore();
-    }
-  }
-
-  @override
-  bool shouldRepaint(_MapAmbiencePainter oldDelegate) =>
-      oldDelegate.clock != clock;
 }
 
 /// Earned stars on a soft light backing so they read on any scenery.

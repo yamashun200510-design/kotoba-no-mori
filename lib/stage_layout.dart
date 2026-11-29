@@ -279,3 +279,12 @@ Map<int, Offset> _spread(
       firstId + k: at(total * (includeStart ? k : k + 1) / steps),
   };
 }
+
+/// Center of the river in riverside areas at height [y] (the road follows a
+/// bank and crosses it on bridges). Shared by the scenery and the animation
+/// layer so sparkles stay on the water.
+double riverCenterX(ForestArea area, double y, double width) =>
+    width * (.5 + .025 * math.sin(y / 170 + area.number));
+
+/// Half the river's width, as a fraction of the map width.
+const riverHalfWidthFraction = .12;

@@ -37,9 +37,8 @@ class AreaScenePainter extends CustomPainter {
 
   /// The river of riverside areas runs down the middle, between the banks
   /// the road follows.
-  double _riverX(double y, double w) =>
-      w * (.5 + .025 * math.sin(y / 170 + area.number));
-  static const _riverHalfWidth = .12;
+  double _riverX(double y, double w) => riverCenterX(area, y, w);
+  static const _riverHalfWidth = riverHalfWidthFraction;
 
   @override
   void paint(Canvas canvas, Size size) {

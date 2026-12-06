@@ -799,8 +799,14 @@ var input = []; // 入力中の文字
 var locked = []; // ヒントで固定されたマス
 var guesses = []; // [{chars, res[]}]
 var keyState = {}; // kana -> "ok"|"mid"|"ng"
-var leaves = 0;
+var progressKey = "kotoba-no-mori-web:solved-v1";
 var solvedTotal = 0;
+try {
+var savedCount = Number(window.localStorage.getItem(progressKey));
+if (Number.isSafeInteger(savedCount) && savedCount >= 0) solvedTotal = savedCount;
+} catch (e) { /* 保存できない環境でも遊べる */ }
+var leaves = solvedTotal * 3;
+var puzzles = {}; // 文字数ごとの途中経過
 var lastWord = "";
 var over = false;
 
@@ -979,6 +985,7 @@ lastWord = w[0];
 return { chars: w[0].split(""), word: w[0], cat: w[1], hint: w[2]};
 }
 function newPuzzle() {
+$("overlay").hidden = true;
 answer = pickWord();
 input = answer.chars.map(function () { return "";});
 locked = answer.chars.map(function () { return false;});
@@ -1037,6 +1044,7 @@ renderTiles(i); hopMascot();
 say("ヒント：" + (i + 1) + "もじめは「" + answer.chars[i] + "」だよ。");
 });
 $("skipBtn").addEventListener("click", function () {
+if (over) return;
 newPuzzle();
 say("べつの ことばに したよ。");
 });
@@ -1076,6 +1084,9 @@ function win() {
 over = true;
 var before = GROWTH.filter(function (g) { return solvedTotal >= g.at;}).length;
 solvedTotal++; leaves += 3;
+try {
+window.localStorage.setItem(progressKey, String(solvedTotal));
+} catch (e) { /* 保存できない環境でも遊べる */ }
 var fresh = GROWTH.filter(function (g) { return solvedTotal >= g.at;}).slice(before);
 renderPeek();
 say("やったー！ せいかいだよ！");
@@ -1088,7 +1099,10 @@ if (fresh.length) {
 nn.hidden = false;
 nn.textContent = "森に「" + fresh.map(function (g) { return g.name;}).join("」と「") + "」が やってきたよ！";
 } else nn.hidden = true;
-setTimeout(function () { $("overlay").hidden = false;}, 450);
+var wonAnswer = answer;
+setTimeout(function () {
+if (answer === wonAnswer && over && !$("gameView").hidden) $("overlay").hidden = false;
+}, 450);
 renderForest(fresh.length? fresh[fresh.length - 1].svg: null);
 }
 $("nextBtn").addEventListener("click", function () { $("overlay").hidden = true; newPuzzle();});
@@ -1096,13 +1110,16 @@ $("nextBtn").addEventListener("click", function () { $("overlay").hidden = true;
 /* ================= 画面切り替え ================= */
 var forestFrom = "home";
 function showForest() {
+$("overlay").hidden = true;
 renderForest(null);
 $("homeView").hidden = true; $("gameView").hidden = true; $("forestView").hidden = false;
 }
 function showGame() {
 $("homeView").hidden = true; $("forestView").hidden = true; $("gameView").hidden = false;
+$("overlay").hidden = !over;
 }
 function showHome() {
+$("overlay").hidden = true;
 $("gameView").hidden = true; $("forestView").hidden = true; $("homeView").hidden = false;
 renderPeek();
 }
@@ -1113,15 +1130,39 @@ showForest();
 });
 });
 $("backBtn").addEventListener("click", function () { if (forestFrom === "game") showGame(); else showHome();});
-$("playBtn").addEventListener("click", function () { if (!answer) newPuzzle(); showGame();});
+function enterPuzzle() {
+if (!answer) newPuzzle();
+showGame();
+}
+$("playBtn").addEventListener("click", enterPuzzle);
 $("backHomeBtn").addEventListener("click", showHome);
 $("homeBtn").addEventListener("click", showHome);
-$("startBtn").addEventListener("click", function () { showGame(); newPuzzle(); hopMascot();});
+$("startBtn").addEventListener("click", function () { enterPuzzle(); hopMascot();});
 
 /* ================= モード選択（ホーム画面で選ぶ） ================= */
 document.querySelectorAll(".modes button").forEach(function (b) {
 b.addEventListener("click", function () {
-mode = parseInt(b.dataset.mode, 10);
+var selectedMode = Number(b.dataset.mode);
+if (selectedMode !== mode) {
+if (answer) puzzles[mode] = { answer: answer, input: input, locked: locked,
+guesses: guesses, keyState: keyState, over: over, lastWord: lastWord, speech: speechEl.textContent };
+mode = selectedMode;
+var saved = puzzles[mode];
+answer = saved ? saved.answer : null;
+lastWord = saved ? saved.lastWord : "";
+if (saved) {
+input = saved.input; locked = saved.locked; guesses = saved.guesses;
+keyState = saved.keyState; over = saved.over;
+$("catText").textContent = answer.cat;
+$("hintText").textContent = answer.hint;
+if (over) {
+$("celebWord").textContent = answer.word;
+$("celebMean").textContent = answer.hint;
+$("celebNew").hidden = true;
+}
+renderTiles(-1); renderHistory(); renderKeys(); say(saved.speech);
+}
+}
 document.querySelectorAll(".modes button").forEach(function (x) {
 x.setAttribute("aria-pressed", x === b? "true": "false");
 });

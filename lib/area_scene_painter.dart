@@ -16,8 +16,16 @@ class AreaScenePainter extends CustomPainter {
   /// When the area's scenery image is shown underneath, only the road (and,
   /// in riverside areas, the river it crosses) is drawn here.
   final bool roadOnly;
-  AreaScenePainter(this.area, this.layout, {this.roadOnly = false})
-    : palette = paletteFor(area);
+
+  /// Draws only the bushes that sit across the top edge of the area-1
+  /// illustration, so the painted ground and the picture overlap softly.
+  final bool seamOnly;
+  AreaScenePainter(
+    this.area,
+    this.layout, {
+    this.roadOnly = false,
+    this.seamOnly = false,
+  }) : palette = paletteFor(area);
 
   /// The painted part ends where the original illustration (area 1) begins.
   double get _paintedBottom => layout.height - layout.legacyHeight;
@@ -46,6 +54,12 @@ class AreaScenePainter extends CustomPainter {
     final rng = math.Random(area.number * 7919);
     final fill = Paint()..isAntiAlias = true;
 
+    if (seamOnly) {
+      if (layout.legacyHeight > 0) {
+        _seamGrove(canvas, w, bottom, rows: const [12.0, -8.0]);
+      }
+      return;
+    }
     canvas.save();
     canvas.clipRect(Rect.fromLTWH(0, 0, w, bottom));
     if (roadOnly) {
@@ -66,26 +80,22 @@ class AreaScenePainter extends CustomPainter {
     canvas.drawRect(Rect.fromLTWH(0, 0, w, bottom), fill);
     fill.shader = null;
 
+    if (!area.theme.isSpecial) {
+      _groundTexture(canvas, w, bottom, math.Random(area.number * 104729));
+    }
     _sky(canvas, w);
     if (_riverside) _river(canvas, w, bottom);
     if (area.theme == AreaTheme.seaside) _sea(canvas, w, bottom);
     _motifs(canvas, w, bottom, rng);
+    if (!area.theme.isSpecial) {
+      _roadside(canvas, w, bottom, math.Random(area.number * 15485863));
+    }
+    if (layout.legacyHeight > 0) _seamGrove(canvas, w, bottom);
     _trail(canvas);
     if (area.season == AreaSeason.winter) _snowfall(canvas, w, bottom, rng);
     _sparkles(canvas, w, bottom, rng);
     if (area.season == AreaSeason.autumn) _leaves(canvas, w, bottom, rng);
     canvas.restore();
-
-    if (layout.legacyHeight > 0) {
-      // Blend the painted road into the top of the original illustration.
-      fill.shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [palette.ground.withValues(alpha: 0), palette.ground],
-      ).createShader(Rect.fromLTWH(0, bottom - 60, w, 60));
-      canvas.drawRect(Rect.fromLTWH(0, bottom - 60, w, 60), fill);
-      fill.shader = null;
-    }
   }
 
   void _sky(Canvas canvas, double w) {
@@ -358,7 +368,8 @@ class AreaScenePainter extends CustomPainter {
     final paint = Paint()..isAntiAlias = true;
     final s = .8 + rng.nextDouble() * .5;
     switch (area.theme) {
-      case AreaTheme.forest || AreaTheme.hill when rng.nextDouble() < .55:
+      case AreaTheme.forest || AreaTheme.hill
+          when rng.nextDouble() < (area.theme == AreaTheme.forest ? .7 : .55):
         _tree(canvas, p, s, rng);
       case AreaTheme.mountain:
         _pine(canvas, p, s);
@@ -454,37 +465,289 @@ class AreaScenePainter extends CustomPainter {
           );
         }
         if (rng.nextDouble() < .6) {
-          paint
-            ..style = PaintingStyle.fill
-            ..color = rng.nextBool() ? palette.accent : palette.accent2;
-          canvas.drawCircle(p.translate(10 * s, -14 * s), 4.2 * s, paint);
-          canvas.drawCircle(p.translate(-11 * s, -10 * s), 3.4 * s, paint);
+          final color = rng.nextBool() ? palette.accent : palette.accent2;
+          if (area.theme.isSpecial) {
+            paint
+              ..style = PaintingStyle.fill
+              ..color = color;
+            canvas.drawCircle(p.translate(10 * s, -14 * s), 4.2 * s, paint);
+            canvas.drawCircle(p.translate(-11 * s, -10 * s), 3.4 * s, paint);
+          } else {
+            _flower(canvas, p.translate(10 * s, -16 * s), 3.4 * s, color);
+            _flower(canvas, p.translate(-11 * s, -11 * s), 2.8 * s, color);
+          }
         }
     }
   }
 
+  Color get _outline =>
+      Color.lerp(palette.foliageShade, const Color(0xFF1E3A22), .45)!;
+  Color get _highlight => Color.lerp(palette.foliage, Colors.white, .38)!;
+
+  double _distanceToNode(Offset p) {
+    var best = double.infinity;
+    for (final n in layout.nodes.values) {
+      final d = (n - p).distance;
+      if (d < best) best = d;
+    }
+    return best;
+  }
+
+  /// Soft light patches and short grass blades so the ground reads as a
+  /// lawn rather than a flat fill, like the illustrated first stages.
+  void _groundTexture(Canvas canvas, double w, double bottom, math.Random rng) {
+    final patch = Paint()
+      ..color = Color.lerp(
+        palette.ground,
+        Colors.white,
+        .35,
+      )!.withValues(alpha: .45);
+    for (var y = 230.0; y < bottom; y += 120) {
+      for (var n = 0; n < 2; n++) {
+        final c = Offset(rng.nextDouble() * w, y + rng.nextDouble() * 90);
+        canvas.drawOval(
+          Rect.fromCenter(
+            center: c,
+            width: 90 + rng.nextDouble() * 90,
+            height: 30 + rng.nextDouble() * 24,
+          ),
+          patch,
+        );
+      }
+    }
+    final blade = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6
+      ..strokeCap = StrokeCap.round
+      ..color = Color.lerp(
+        palette.groundShade,
+        palette.foliageShade,
+        .45,
+      )!.withValues(alpha: .7);
+    for (var y = 226.0; y < bottom; y += 16) {
+      for (var n = 0; n < 3; n++) {
+        final p = Offset(rng.nextDouble() * w, y + rng.nextDouble() * 12);
+        if (_distanceToRoad(p) < 24) continue;
+        canvas.drawLine(p, p.translate(-2.5, -6), blade);
+        canvas.drawLine(p, p.translate(2.5, -7), blade);
+      }
+    }
+  }
+
+  /// Bushes, flowers and short fences along both edges of the road, as in
+  /// the illustration under stages 1-10.
+  void _roadside(Canvas canvas, double w, double bottom, math.Random rng) {
+    final trail = layout.trail;
+    if (trail.length < 3) return;
+    final snowy = area.season == AreaSeason.winter;
+    final fences =
+        !snowy &&
+        (area.theme == AreaTheme.forest ||
+            area.theme == AreaTheme.hill ||
+            area.theme == AreaTheme.meadow ||
+            area.theme == AreaTheme.paddy);
+    var since = 0.0;
+    var side = 1.0;
+    for (var i = 1; i < trail.length - 1; i++) {
+      since += (trail[i] - trail[i - 1]).distance;
+      if (since < 34) continue;
+      since = 0;
+      final p = trail[i];
+      if (p.dy < 236 || p.dy > bottom - 10) continue;
+      final d = trail[i + 1] - trail[i - 1];
+      final len = d.distance;
+      if (len == 0) continue;
+      final normal = Offset(-d.dy / len, d.dx / len);
+      side = rng.nextDouble() < .7 ? -side : side;
+      final at = p + normal * (side * (34 + rng.nextDouble() * 10));
+      if (at.dx < 8 || at.dx > w - 8) continue;
+      if (_distanceToRoad(at) < 30 || _distanceToNode(at) < 52) continue;
+      if (_riverside && (at.dx - _riverX(at.dy, w)).abs() < w * .15) continue;
+      final roll = rng.nextDouble();
+      final level = (d.dx / len).abs() > .8;
+      if (fences && level && roll < .3) {
+        _fence(canvas, at, normal);
+      } else if (roll < .62) {
+        _bush(canvas, at, .8 + rng.nextDouble() * .4);
+      } else {
+        _flowerPatch(canvas, at, rng);
+      }
+    }
+  }
+
+  /// A thicket of trees and bushes just above the original illustration,
+  /// so its dense forest carries on upward instead of stopping at a line.
+  void _seamGrove(
+    Canvas canvas,
+    double w,
+    double bottom, {
+    List<double> rows = const [70.0, 40.0, 14.0],
+  }) {
+    final rng = math.Random(area.number * 31337 + rows.length);
+    for (final row in rows) {
+      for (var x = 6.0; x < w; x += 26 + rng.nextDouble() * 14) {
+        final p = Offset(x, bottom - row + rng.nextDouble() * 10);
+        if (_distanceToRoad(p) < 44 || _distanceToNode(p) < 58) continue;
+        if (_distanceToRoad(p.translate(0, -34)) < 40) continue;
+        if (row > 50 && rng.nextDouble() < .65) {
+          _tree(canvas, p, 1.0 + rng.nextDouble() * .3, rng);
+        } else {
+          _bush(canvas, p, 1.1 + rng.nextDouble() * .4);
+        }
+      }
+    }
+  }
+
+  void _bush(Canvas canvas, Offset p, double s) {
+    final paint = Paint()..isAntiAlias = true;
+    const blobs = [(-9.0, -6.0, 9.0), (9.0, -6.0, 9.0), (0.0, -11.0, 11.0)];
+    paint.color = Colors.black.withValues(alpha: .10);
+    canvas.drawOval(
+      Rect.fromCenter(center: p.translate(0, 2), width: 36 * s, height: 8 * s),
+      paint,
+    );
+    paint.color = _outline;
+    for (final (dx, dy, r) in blobs) {
+      canvas.drawCircle(p.translate(dx * s, dy * s), (r + 1.4) * s, paint);
+    }
+    paint.color = palette.foliageShade;
+    for (final (dx, dy, r) in blobs) {
+      canvas.drawCircle(p.translate(dx * s, dy * s), r * s, paint);
+    }
+    paint.color = palette.foliage;
+    for (final (dx, dy, r) in blobs) {
+      canvas.drawCircle(
+        p.translate((dx - 1) * s, (dy - 2) * s),
+        r * .78 * s,
+        paint,
+      );
+    }
+    paint.color = _highlight;
+    canvas.drawCircle(p.translate(-3 * s, -15 * s), 3.6 * s, paint);
+    canvas.drawCircle(p.translate(-11 * s, -9 * s), 2.6 * s, paint);
+  }
+
+  void _flower(Canvas canvas, Offset c, double r, Color petal) {
+    final paint = Paint()..color = petal;
+    for (var k = 0; k < 5; k++) {
+      final a = k * math.pi * 2 / 5 - math.pi / 2;
+      canvas.drawCircle(
+        c + Offset(math.cos(a), math.sin(a)) * r,
+        r * .8,
+        paint,
+      );
+    }
+    paint.color = const Color(0xFFFFC93C);
+    canvas.drawCircle(c, r * .6, paint);
+  }
+
+  void _flowerPatch(Canvas canvas, Offset p, math.Random rng) {
+    final leaf = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round
+      ..color = palette.foliageShade;
+    final colors = [
+      palette.accent,
+      Colors.white,
+      palette.accent2,
+      const Color(0xFFFF9EB8),
+    ];
+    for (var k = 0; k < 3; k++) {
+      final c = p.translate(k * 9.0 - 9, -6.0 - (k == 1 ? 6 : 0));
+      canvas.drawLine(c.translate(0, 8), c, leaf);
+      _flower(canvas, c, 3.2, colors[rng.nextInt(colors.length)]);
+    }
+  }
+
+  void _fence(Canvas canvas, Offset p, Offset normal) {
+    // Run the fence along the road (perpendicular to the normal).
+    var along = Offset(normal.dy, -normal.dx);
+    if (along.dx < 0) along = -along;
+    final rail = Paint()
+      ..strokeWidth = 3.4
+      ..strokeCap = StrokeCap.round
+      ..color = const Color(0xFF9A6A3E);
+    final post = Paint()..color = const Color(0xFF7E5230);
+    final a = p - along * 16, b = p + along * 16;
+    canvas.drawLine(a.translate(0, -12), b.translate(0, -12), rail);
+    canvas.drawLine(a.translate(0, -5), b.translate(0, -5), rail);
+    for (final q in [a, p, b]) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(center: q.translate(0, -8), width: 5, height: 18),
+          const Radius.circular(1.5),
+        ),
+        post,
+      );
+    }
+    final cap = Paint()..color = const Color(0xFFC08A55);
+    for (final q in [a, p, b]) {
+      canvas.drawRect(Rect.fromLTWH(q.dx - 2.5, q.dy - 17, 5, 2), cap);
+    }
+  }
+
   void _tree(Canvas canvas, Offset p, double s, math.Random rng) {
-    final paint = Paint()..color = const Color(0xFF8A6542);
-    canvas.drawRect(
-      Rect.fromCenter(
-        center: p.translate(0, -6 * s),
-        width: 7 * s,
-        height: 20 * s,
+    final paint = Paint()..isAntiAlias = true;
+    // Shadow, trunk with a darker side, then a fluffy outlined canopy with
+    // highlights, in the same storybook style as the first ten stages.
+    paint.color = Colors.black.withValues(alpha: .12);
+    canvas.drawOval(
+      Rect.fromCenter(center: p.translate(0, 2), width: 36 * s, height: 9 * s),
+      paint,
+    );
+    paint.color = const Color(0xFF8A5A34);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(p.dx - 4.5 * s, p.dy - 22 * s, 9 * s, 23 * s),
+        Radius.circular(2 * s),
       ),
       paint,
     );
+    paint.color = const Color(0xFF64401F);
+    canvas.drawRect(
+      Rect.fromLTWH(p.dx + 1 * s, p.dy - 22 * s, 3.5 * s, 23 * s),
+      paint,
+    );
+    const blobs = [
+      (-12.0, -26.0, 12.0),
+      (12.0, -26.0, 12.0),
+      (0.0, -31.0, 15.0),
+      (-8.0, -42.0, 11.0),
+      (8.0, -42.0, 11.0),
+      (0.0, -50.0, 9.0),
+    ];
+    paint.color = _outline;
+    for (final (dx, dy, r) in blobs) {
+      canvas.drawCircle(p.translate(dx * s, dy * s), (r + 1.6) * s, paint);
+    }
     paint.color = palette.foliageShade;
-    canvas.drawCircle(p.translate(-8 * s, -22 * s), 14 * s, paint);
+    for (final (dx, dy, r) in blobs) {
+      canvas.drawCircle(p.translate(dx * s, dy * s), r * s, paint);
+    }
     paint.color = palette.foliage;
-    canvas.drawCircle(p.translate(6 * s, -26 * s), 15 * s, paint);
-    canvas.drawCircle(p.translate(-2 * s, -36 * s), 12 * s, paint);
+    for (final (dx, dy, r) in blobs) {
+      canvas.drawCircle(
+        p.translate((dx - 1.5) * s, (dy - 2.5) * s),
+        r * .8 * s,
+        paint,
+      );
+    }
+    paint.color = _highlight;
+    for (final (dx, dy, r) in blobs.skip(2)) {
+      canvas.drawCircle(
+        p.translate((dx - r * .35) * s, (dy - r * .4) * s),
+        r * .3 * s,
+        paint,
+      );
+    }
     if (area.season == AreaSeason.spring && rng.nextBool()) {
-      paint.color = palette.accent;
       for (var i = 0; i < 5; i++) {
-        canvas.drawCircle(
-          p.translate((i * 7 - 14) * s, (-28 - (i % 2) * 8) * s),
-          2.6 * s,
-          paint,
+        _flower(
+          canvas,
+          p.translate((i * 7 - 14) * s, (-30 - (i % 2) * 10) * s),
+          2.2 * s,
+          i.isEven ? palette.accent : Colors.white,
         );
       }
     }
@@ -562,6 +825,19 @@ class AreaScenePainter extends CustomPainter {
         ..strokeWidth = 33
         ..color = palette.trail,
     );
+    if (!area.theme.isSpecial && area.road != RoadStyle.stairs) {
+      // A lighter worn strip down the middle gives the road some depth.
+      canvas.drawPath(
+        path,
+        stroke
+          ..strokeWidth = 15
+          ..color = Color.lerp(
+            palette.trail,
+            Colors.white,
+            .4,
+          )!.withValues(alpha: .55),
+      );
+    }
     switch (area.road) {
       case RoadStyle.stairs:
         _steps(canvas, trail);
@@ -1227,5 +1503,6 @@ class AreaScenePainter extends CustomPainter {
   bool shouldRepaint(AreaScenePainter old) =>
       old.area != area ||
       old.layout.width != layout.width ||
-      old.roadOnly != roadOnly;
+      old.roadOnly != roadOnly ||
+      old.seamOnly != seamOnly;
 }

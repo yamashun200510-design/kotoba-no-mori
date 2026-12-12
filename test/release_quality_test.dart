@@ -132,8 +132,7 @@ void main() {
       await tester.pumpWidget(const ForestApp());
       await enterPastTitle(tester);
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('あそぶ'), 150);
-      await tester.pumpAndSettle();
+      // The home screen is fixed (no scrolling), so あそぶ is already on screen.
       await tester.ensureVisible(find.text('あそぶ'));
       await tester.pumpAndSettle();
       await enterNormalPuzzle(tester);
@@ -169,8 +168,7 @@ void main() {
       await tester.pumpWidget(const ForestApp());
       await enterPastTitle(tester);
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(find.text('あそぶ'), 150);
-      await tester.pumpAndSettle();
+      // The home screen is fixed (no scrolling), so あそぶ is already on screen.
       await tester.ensureVisible(find.text('あそぶ'));
       await tester.pumpAndSettle();
       await enterNormalPuzzle(tester);

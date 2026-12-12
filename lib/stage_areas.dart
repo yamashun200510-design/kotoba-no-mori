@@ -273,7 +273,7 @@ AreaPalette paletteFor(ForestArea area) {
       const Color(0xFF9CCB6A),
       const Color(0xFF7FB255),
     ),
-    _ => (const Color(0xFFB5DB86), const Color(0xFF98C76E)),
+    _ => (const Color(0xFFA6D574), const Color(0xFF8BC25E)),
   };
   final snowy = area.season == AreaSeason.winter;
   return AreaPalette(

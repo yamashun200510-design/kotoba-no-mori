@@ -1434,7 +1434,7 @@ class _ForestAppState extends State<ForestApp> with WidgetsBindingObserver {
     ),
   );
 
-  List<Widget> home(BuildContext context) => [
+  List<Widget> home(BuildContext context, {bool fixed = false}) => [
     if (!progress.introductionSeen)
       panel([
         FirstSteps(
@@ -1459,27 +1459,14 @@ class _ForestAppState extends State<ForestApp> with WidgetsBindingObserver {
     const SizedBox(height: 5),
     const Center(child: TaglineRibbon(compact: true)),
     const SizedBox(height: 8),
-    SizedBox(
-      height: (MediaQuery.sizeOf(context).height * .12).clamp(86, 116),
-      width: double.infinity,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(28),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            const Positioned(
-              right: 22,
-              bottom: 10,
-              child: RabbitMascot(
-                key: ValueKey('home-mascot'),
-                width: 104,
-                height: 126,
-              ),
-            ),
-          ],
-        ),
+    if (fixed)
+      Expanded(child: homeRabbitBand())
+    else
+      SizedBox(
+        height: (MediaQuery.sizeOf(context).height * .12).clamp(86, 116),
+        width: double.infinity,
+        child: homeRabbitBand(),
       ),
-    ),
     const SizedBox(height: 4),
     homeSignpost(),
     const SizedBox(height: 2),
@@ -1523,6 +1510,54 @@ class _ForestAppState extends State<ForestApp> with WidgetsBindingObserver {
     const SizedBox(height: 8),
     wallet(),
   ];
+
+  /// The rabbit shrinks to the space it is given, so its ears are never cut
+  /// off on short screens.
+  Widget homeRabbitBand() => const Padding(
+    padding: EdgeInsets.only(right: 22, bottom: 6),
+    child: Align(
+      alignment: Alignment.bottomRight,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.bottomRight,
+        child: RabbitMascot(
+          key: ValueKey('home-mascot'),
+          width: 104,
+          height: 126,
+        ),
+      ),
+    ),
+  );
+
+  /// The home screen never scrolls: the rabbit band takes the spare height,
+  /// and on very short screens the whole page scales down to fit.
+  Widget fixedHome(BuildContext context) => LayoutBuilder(
+    builder: (context, bounds) {
+      final textScale = MediaQuery.textScalerOf(context).scale(1);
+      final minimum = 600 + math.max(0.0, textScale - 1) * 320;
+      final column = SizedBox(
+        key: const ValueKey('fixed-home'),
+        width: bounds.maxWidth,
+        height: math.max(bounds.maxHeight, minimum),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 8, 24, 26),
+          child: Material(
+            color: Colors.transparent,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: home(context, fixed: true),
+            ),
+          ),
+        ),
+      );
+      if (bounds.maxHeight >= minimum) return column;
+      return FittedBox(
+        fit: BoxFit.contain,
+        alignment: Alignment.topCenter,
+        child: column,
+      );
+    },
+  );
 
   Widget homeSignpost() => PressFeedback(
     enabled: !homeTransitioning,
@@ -3962,6 +3997,8 @@ class _ForestAppState extends State<ForestApp> with WidgetsBindingObserver {
                                     onNormalModes: () => go('文字数をえらぶ'),
                                     reduceMotion: progress.reduceMotion,
                                   )
+                                : page == 'ホーム' && progress.introductionSeen
+                                ? fixedHome(context)
                                 : ListView(
                                     // Keep each page's scroll position separate so a
                                     // scrolled home list does not offset other pages.

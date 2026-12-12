@@ -420,7 +420,7 @@ class _ForestStageMapState extends State<ForestStageMap>
                           // Taller and eased, so the flat painted ground
                           // melts into the illustration instead of ending
                           // on a hard line.
-                          height: 84,
+                          height: 60,
                           child: IgnorePointer(
                             child: DecoratedBox(
                               decoration: BoxDecoration(
@@ -428,16 +428,31 @@ class _ForestStageMapState extends State<ForestStageMap>
                                   begin: Alignment.topCenter,
                                   end: Alignment.bottomCenter,
                                   colors: [
-                                    paletteFor(area).ground,
                                     paletteFor(
                                       area,
-                                    ).ground.withValues(alpha: .55),
+                                    ).ground.withValues(alpha: .6),
+                                    paletteFor(
+                                      area,
+                                    ).ground.withValues(alpha: .25),
                                     paletteFor(
                                       area,
                                     ).ground.withValues(alpha: 0),
                                   ],
-                                  stops: const [0, .3, 1],
+                                  stops: const [0, .35, 1],
                                 ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        // Bushes across the seam hide the picture's top
+                        // edge under the painted road.
+                        Positioned.fill(
+                          child: IgnorePointer(
+                            child: CustomPaint(
+                              painter: AreaScenePainter(
+                                area,
+                                layout,
+                                seamOnly: true,
                               ),
                             ),
                           ),

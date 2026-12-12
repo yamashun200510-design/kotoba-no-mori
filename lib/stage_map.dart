@@ -351,22 +351,6 @@ class _ForestStageMapState extends State<ForestStageMap>
               }
               double markerLeft(Offset node) => (node.dx - markerWidth / 2)
                   .clamp(0.0, bounds.maxWidth - markerWidth);
-              // The area-clear banner goes beside the last (top-most) stage.
-              final lastNode = layout.nodes.values.reduce(
-                (a, b) => a.dy <= b.dy ? a : b,
-              );
-              final bannerGap = markerWidth / 2 * markerScale + 12;
-              final bannerOnLeft = lastNode.dx >= bounds.maxWidth / 2;
-              final bannerTop = math.max(4.0, lastNode.dy - 40);
-              final bannerLeft = bannerOnLeft
-                  ? 8.0
-                  : math.min(lastNode.dx + bannerGap, bounds.maxWidth - 120);
-              final bannerRight = bannerOnLeft
-                  ? math.min(
-                      bounds.maxWidth - lastNode.dx + bannerGap,
-                      bounds.maxWidth - 128,
-                    )
-                  : 8.0;
               return SingleChildScrollView(
                 key: const ValueKey('stage-map-scroll'),
                 controller: scroll,
@@ -433,7 +417,10 @@ class _ForestStageMapState extends State<ForestStageMap>
                           left: 0,
                           right: 0,
                           top: painted - 1,
-                          height: 40,
+                          // Taller and eased, so the flat painted ground
+                          // melts into the illustration instead of ending
+                          // on a hard line.
+                          height: 84,
                           child: IgnorePointer(
                             child: DecoratedBox(
                               decoration: BoxDecoration(
@@ -444,13 +431,35 @@ class _ForestStageMapState extends State<ForestStageMap>
                                     paletteFor(area).ground,
                                     paletteFor(
                                       area,
+                                    ).ground.withValues(alpha: .55),
+                                    paletteFor(
+                                      area,
                                     ).ground.withValues(alpha: 0),
                                   ],
+                                  stops: const [0, .3, 1],
                                 ),
                               ),
                             ),
                           ),
                         ),
+                        // A short stretch of road from stage 10 up to where
+                        // the painted road begins, so the path is unbroken.
+                        if (layout.nodes[10] != null)
+                          Positioned.fill(
+                            child: IgnorePointer(
+                              child: CustomPaint(
+                                painter: _SeamRoadPainter(
+                                  // The painted road starts at stage 10 but
+                                  // is hidden under the illustration below
+                                  // the seam; redraw that stretch on top.
+                                  points: layout.trail
+                                      .takeWhile((p) => p.dy >= painted - 72)
+                                      .toList(),
+                                  palette: paletteFor(area),
+                                ),
+                              ),
+                            ),
+                          ),
                       ],
                       // Water sparkles, drifting particles and small
                       // creatures over the static map (paused off screen and
@@ -468,14 +477,14 @@ class _ForestStageMapState extends State<ForestStageMap>
                       ),
                       if (allCleared)
                         Positioned(
-                          top: bannerTop,
-                          left: bannerLeft,
-                          right: bannerRight,
+                          top: 2,
+                          left: 8,
+                          right: 8,
+                          height: 52,
                           // A light card keeps the line readable on the
                           // dark areas (deep sea, neon town, space), and the
                           // fixed break stops a name from splitting mid-word.
-                          // It sits beside the last stage so it never covers
-                          // that stage's stars.
+                          // It fits in the sky above the last stage's stars.
                           child: Center(
                             child: FittedBox(
                               fit: BoxFit.scaleDown,
@@ -493,8 +502,8 @@ class _ForestStageMapState extends State<ForestStageMap>
                                 ),
                                 child: Padding(
                                   padding: const EdgeInsets.symmetric(
-                                    horizontal: 18,
-                                    vertical: 8,
+                                    horizontal: 16,
+                                    vertical: 4,
                                   ),
                                   child: Text(
                                     nextArea == null
@@ -503,8 +512,8 @@ class _ForestStageMapState extends State<ForestStageMap>
                                     key: const ValueKey('stage-area-complete'),
                                     textAlign: TextAlign.center,
                                     style: const TextStyle(
-                                      fontSize: 20,
-                                      height: 1.35,
+                                      fontSize: 17,
+                                      height: 1.3,
                                       color: Color(0xFF28543C),
                                       fontWeight: FontWeight.bold,
                                     ),
@@ -773,4 +782,44 @@ class _StageButton extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Joins the illustrated stage 10 to the painted road above it. The stretch
+/// fades out toward stage 10 so it blends into the illustration's own path.
+class _SeamRoadPainter extends CustomPainter {
+  final List<Offset> points;
+  final AreaPalette palette;
+  _SeamRoadPainter({required this.points, required this.palette});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (points.length < 2) return;
+    final path = Path()..moveTo(points.first.dx, points.first.dy);
+    for (final p in points.skip(1)) {
+      path.lineTo(p.dx, p.dy);
+    }
+    var top = points.first.dy, bottom = points.first.dy;
+    for (final p in points) {
+      top = p.dy < top ? p.dy : top;
+      bottom = p.dy > bottom ? p.dy : bottom;
+    }
+    final bounds = Rect.fromLTRB(0, top, size.width, bottom);
+    Paint stroke(double width, Color color) => Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.butt
+      ..strokeJoin = StrokeJoin.round
+      ..strokeWidth = width
+      ..shader = LinearGradient(
+        begin: Alignment.bottomCenter,
+        end: Alignment.topCenter,
+        colors: [color.withValues(alpha: 0), color, color],
+        stops: const [0, .3, 1],
+      ).createShader(bounds);
+    canvas.drawPath(path, stroke(40, palette.trailEdge));
+    canvas.drawPath(path, stroke(33, palette.trail));
+  }
+
+  @override
+  bool shouldRepaint(_SeamRoadPainter old) =>
+      old.points != points || old.palette != palette;
 }

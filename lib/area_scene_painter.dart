@@ -127,6 +127,29 @@ class AreaScenePainter extends CustomPainter {
       );
     }
 
+    if (area.theme == AreaTheme.mountain && area.season == AreaSeason.summer) {
+      // A towering summer thunderhead (入道雲) rising behind the peaks.
+      final base = Offset(w * .36, h - 66);
+      const puffs = [
+        (-62.0, 16.0, 30.0),
+        (62.0, 14.0, 32.0),
+        (-36.0, -8.0, 38.0),
+        (36.0, -10.0, 40.0),
+        (0.0, -34.0, 46.0),
+        (-24.0, -72.0, 36.0),
+        (24.0, -80.0, 34.0),
+        (0.0, -112.0, 30.0),
+      ];
+      final shade = Paint()..color = const Color(0xFFDCE6EE);
+      final cloud = Paint()..color = Colors.white;
+      for (final (dx, dy, r) in puffs) {
+        canvas.drawCircle(base.translate(dx + 4, dy + 6), r, shade);
+      }
+      for (final (dx, dy, r) in puffs) {
+        canvas.drawCircle(base.translate(dx, dy), r, cloud);
+      }
+    }
+
     // Horizon silhouettes.
     final far = Paint()
       ..color = Color.lerp(palette.skyBottom, palette.foliageShade, .55)!;

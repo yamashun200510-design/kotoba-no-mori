@@ -2548,7 +2548,11 @@ class _ForestAppState extends State<ForestApp> with WidgetsBindingObserver {
                       alignment: Alignment.centerLeft,
                       child: Text(
                         '${index + 1}',
-                        style: const TextStyle(fontSize: 14),
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF4B321F),
+                        ),
                       ),
                     ),
                   ),
@@ -2879,6 +2883,14 @@ class _ForestAppState extends State<ForestApp> with WidgetsBindingObserver {
                                           .toDouble()),
                           text: input.text,
                           full: input.text.characters.length >= length,
+                          // Wait for the newest row to finish flipping
+                          // before its letters turn gray on the keyboard.
+                          absent: absentKana(
+                            currentWord.text,
+                            revealing && currentGuesses.isNotEmpty
+                                ? currentGuesses.take(currentGuesses.length - 1)
+                                : currentGuesses,
+                          ),
                           onLetter: addLetter,
                           onChange: changeLast,
                         ),
@@ -3718,7 +3730,7 @@ class _ForestAppState extends State<ForestApp> with WidgetsBindingObserver {
     ]),
     panel([
       const Text(
-        '一覧のひらがなを押すと、マスに順番に入ります。小さい画面では一覧を上下に動かせます。濁点・半濁点・小文字は最後の文字を変えます。「1文字けす」で戻せます。\n\n時間も回数も制限はありません。\n\nヒントは「ジャンル → 特徴 → 最初の文字」の順に見られます。\n\n同じ文字は、答えにある数だけ ◎ や △ になります。小さい「ゃ」「っ」や「ー」も1文字です。カタカナはひらがなに直します。辞書にないことばも試せます。',
+        '一覧のひらがなを押すと、マスに順番に入ります。小さい画面では一覧を上下に動かせます。「゛てんてん」「゜まる」「小さく」は最後の文字を変えます。「1文字けす」で戻せます。\n\n時間も回数も制限はありません。\n\nヒントは「ジャンル → 特徴 → 最初の文字」の順に見られます。\n\n同じ文字は、答えにある数だけ ◎ や △ になります。小さい「ゃ」「っ」や「ー」も1文字です。カタカナはひらがなに直します。辞書にないことばも試せます。',
       ),
     ]),
     button('あそんでみる', startNormal, primary: true),

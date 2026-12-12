@@ -248,7 +248,12 @@ class AreaScenePainter extends CustomPainter {
           minX + rng.nextDouble() * (w - 18 - minX),
           y + rng.nextDouble() * 30,
         );
-        if (_distanceToRoad(p) < 52) continue;
+        // Trees and houses grow upward from [p], so keep their tops off the
+        // road and the stage markers too, not just their base.
+        if (_distanceToRoad(p) < 52 ||
+            _distanceToRoad(p.translate(0, -30)) < 46) {
+          continue;
+        }
         if (_riverside && (p.dx - _riverX(p.dy, w)).abs() < w * .17) continue;
         if (area.road == RoadStyle.weave && rng.nextDouble() < .3) {
           _obstacle(canvas, p, rng);

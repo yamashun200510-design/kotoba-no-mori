@@ -1231,7 +1231,9 @@ class _ForestAppState extends State<ForestApp> with WidgetsBindingObserver {
         ? progress.submitToday(guess)
         : progress.submit(guess);
     if (!accepted) return;
-    if (invitation is StageSession) {
+    if (invitation is StageSession && (invitation! as StageSession).won) {
+      // Pay only on the winning guess: a wrong guess used to claim the reward
+      // first, so the win card then said it was already received.
       final stage = invitation! as StageSession;
       final wasPreviouslyCleared = (journey.stars[stage.stage.id] ?? 0) > 0;
       journey.complete(stage);

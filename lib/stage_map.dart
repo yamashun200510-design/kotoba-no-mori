@@ -351,6 +351,22 @@ class _ForestStageMapState extends State<ForestStageMap>
               }
               double markerLeft(Offset node) => (node.dx - markerWidth / 2)
                   .clamp(0.0, bounds.maxWidth - markerWidth);
+              // The area-clear banner goes beside the last (top-most) stage.
+              final lastNode = layout.nodes.values.reduce(
+                (a, b) => a.dy <= b.dy ? a : b,
+              );
+              final bannerGap = markerWidth / 2 * markerScale + 12;
+              final bannerOnLeft = lastNode.dx >= bounds.maxWidth / 2;
+              final bannerTop = math.max(4.0, lastNode.dy - 40);
+              final bannerLeft = bannerOnLeft
+                  ? 8.0
+                  : math.min(lastNode.dx + bannerGap, bounds.maxWidth - 120);
+              final bannerRight = bannerOnLeft
+                  ? math.min(
+                      bounds.maxWidth - lastNode.dx + bannerGap,
+                      bounds.maxWidth - 128,
+                    )
+                  : 8.0;
               return SingleChildScrollView(
                 key: const ValueKey('stage-map-scroll'),
                 controller: scroll,
@@ -452,22 +468,49 @@ class _ForestStageMapState extends State<ForestStageMap>
                       ),
                       if (allCleared)
                         Positioned(
-                          top: 26,
-                          left: 12,
-                          right: 12,
-                          child: Text(
-                            nextArea == null
-                                ? '1,000ステージ踏破！ また遊びにきてね'
-                                : 'このエリアを踏破！ 次は「${nextArea.name}」へ',
-                            key: const ValueKey('stage-area-complete'),
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              fontSize: 20,
-                              color: Color(0xFF28543C),
-                              fontWeight: FontWeight.bold,
-                              shadows: [
-                                Shadow(color: Colors.white, blurRadius: 6),
-                              ],
+                          top: bannerTop,
+                          left: bannerLeft,
+                          right: bannerRight,
+                          // A light card keeps the line readable on the
+                          // dark areas (deep sea, neon town, space), and the
+                          // fixed break stops a name from splitting mid-word.
+                          // It sits beside the last stage so it never covers
+                          // that stage's stars.
+                          child: Center(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: const Color(0xF2FFFBEF),
+                                  borderRadius: BorderRadius.circular(16),
+                                  boxShadow: const [
+                                    BoxShadow(
+                                      color: Color(0x33000000),
+                                      blurRadius: 8,
+                                      offset: Offset(0, 2),
+                                    ),
+                                  ],
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 18,
+                                    vertical: 8,
+                                  ),
+                                  child: Text(
+                                    nextArea == null
+                                        ? '1,000ステージ踏破！\nまた遊びにきてね'
+                                        : 'このエリアを踏破！\n次は「${nextArea.name}」へ',
+                                    key: const ValueKey('stage-area-complete'),
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      fontSize: 20,
+                                      height: 1.35,
+                                      color: Color(0xFF28543C),
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
                         ),

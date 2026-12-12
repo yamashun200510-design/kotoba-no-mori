@@ -417,7 +417,10 @@ class _ForestStageMapState extends State<ForestStageMap>
                           left: 0,
                           right: 0,
                           top: painted - 1,
-                          height: 40,
+                          // Taller and eased, so the flat painted ground
+                          // melts into the illustration instead of ending
+                          // on a hard line.
+                          height: 60,
                           child: IgnorePointer(
                             child: DecoratedBox(
                               decoration: BoxDecoration(
@@ -425,16 +428,53 @@ class _ForestStageMapState extends State<ForestStageMap>
                                   begin: Alignment.topCenter,
                                   end: Alignment.bottomCenter,
                                   colors: [
-                                    paletteFor(area).ground,
+                                    paletteFor(
+                                      area,
+                                    ).ground.withValues(alpha: .6),
+                                    paletteFor(
+                                      area,
+                                    ).ground.withValues(alpha: .25),
                                     paletteFor(
                                       area,
                                     ).ground.withValues(alpha: 0),
                                   ],
+                                  stops: const [0, .35, 1],
                                 ),
                               ),
                             ),
                           ),
                         ),
+                        // Bushes across the seam hide the picture's top
+                        // edge under the painted road.
+                        Positioned.fill(
+                          child: IgnorePointer(
+                            child: CustomPaint(
+                              painter: AreaScenePainter(
+                                area,
+                                layout,
+                                seamOnly: true,
+                              ),
+                            ),
+                          ),
+                        ),
+                        // A short stretch of road from stage 10 up to where
+                        // the painted road begins, so the path is unbroken.
+                        if (layout.nodes[10] != null)
+                          Positioned.fill(
+                            child: IgnorePointer(
+                              child: CustomPaint(
+                                painter: _SeamRoadPainter(
+                                  // The painted road starts at stage 10 but
+                                  // is hidden under the illustration below
+                                  // the seam; redraw that stretch on top.
+                                  points: layout.trail
+                                      .takeWhile((p) => p.dy >= painted - 72)
+                                      .toList(),
+                                  palette: paletteFor(area),
+                                ),
+                              ),
+                            ),
+                          ),
                       ],
                       // Water sparkles, drifting particles and small
                       // creatures over the static map (paused off screen and
@@ -452,22 +492,49 @@ class _ForestStageMapState extends State<ForestStageMap>
                       ),
                       if (allCleared)
                         Positioned(
-                          top: 26,
-                          left: 12,
-                          right: 12,
-                          child: Text(
-                            nextArea == null
-                                ? '1,000ステージ踏破！ また遊びにきてね'
-                                : 'このエリアを踏破！ 次は「${nextArea.name}」へ',
-                            key: const ValueKey('stage-area-complete'),
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              fontSize: 20,
-                              color: Color(0xFF28543C),
-                              fontWeight: FontWeight.bold,
-                              shadows: [
-                                Shadow(color: Colors.white, blurRadius: 6),
-                              ],
+                          top: 2,
+                          left: 8,
+                          right: 8,
+                          height: 52,
+                          // A light card keeps the line readable on the
+                          // dark areas (deep sea, neon town, space), and the
+                          // fixed break stops a name from splitting mid-word.
+                          // It fits in the sky above the last stage's stars.
+                          child: Center(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: const Color(0xF2FFFBEF),
+                                  borderRadius: BorderRadius.circular(16),
+                                  boxShadow: const [
+                                    BoxShadow(
+                                      color: Color(0x33000000),
+                                      blurRadius: 8,
+                                      offset: Offset(0, 2),
+                                    ),
+                                  ],
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                    vertical: 4,
+                                  ),
+                                  child: Text(
+                                    nextArea == null
+                                        ? '1,000ステージ踏破！\nまた遊びにきてね'
+                                        : 'このエリアを踏破！\n次は「${nextArea.name}」へ',
+                                    key: const ValueKey('stage-area-complete'),
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      fontSize: 17,
+                                      height: 1.3,
+                                      color: Color(0xFF28543C),
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
                         ),
@@ -730,4 +797,44 @@ class _StageButton extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Joins the illustrated stage 10 to the painted road above it. The stretch
+/// fades out toward stage 10 so it blends into the illustration's own path.
+class _SeamRoadPainter extends CustomPainter {
+  final List<Offset> points;
+  final AreaPalette palette;
+  _SeamRoadPainter({required this.points, required this.palette});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (points.length < 2) return;
+    final path = Path()..moveTo(points.first.dx, points.first.dy);
+    for (final p in points.skip(1)) {
+      path.lineTo(p.dx, p.dy);
+    }
+    var top = points.first.dy, bottom = points.first.dy;
+    for (final p in points) {
+      top = p.dy < top ? p.dy : top;
+      bottom = p.dy > bottom ? p.dy : bottom;
+    }
+    final bounds = Rect.fromLTRB(0, top, size.width, bottom);
+    Paint stroke(double width, Color color) => Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.butt
+      ..strokeJoin = StrokeJoin.round
+      ..strokeWidth = width
+      ..shader = LinearGradient(
+        begin: Alignment.bottomCenter,
+        end: Alignment.topCenter,
+        colors: [color.withValues(alpha: 0), color, color],
+        stops: const [0, .3, 1],
+      ).createShader(bounds);
+    canvas.drawPath(path, stroke(40, palette.trailEdge));
+    canvas.drawPath(path, stroke(33, palette.trail));
+  }
+
+  @override
+  bool shouldRepaint(_SeamRoadPainter old) =>
+      old.points != points || old.palette != palette;
 }

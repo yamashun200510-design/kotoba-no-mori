@@ -73,7 +73,7 @@ class _FirstStepsState extends State<FirstSteps> {
     const SizedBox(height: 12),
     const Text(
       '緑 ◎：文字も場所も正しい\n\n'
-      '黄色 △：文字はあるけれど場所が違う\n\n'
+      '黄色 △：文字はあるけれど、\n場所が違う\n\n'
       '灰色 ×：ない文字・余った文字',
       style: TextStyle(fontSize: 18, height: 1.6),
     ),

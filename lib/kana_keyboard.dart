@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'game.dart' show Match, judge;
 
 const kanaRows = [
   'あいうえお',
@@ -41,12 +42,32 @@ String changeKana(String kana, KanaChange change) {
   return reverse >= 0 && kana.isNotEmpty ? plain[reverse] : kana;
 }
 
+/// Letters that every finished guess marked × (not in the answer). A letter
+/// that was × only because it was repeated too often still counts as found.
+Set<String> absentKana(String answer, Iterable<String> guesses) {
+  final seen = <String>{}, found = <String>{};
+  for (final guess in guesses) {
+    if (guess.characters.length != answer.characters.length) continue;
+    final marks = judge(answer, guess);
+    final letters = guess.characters.toList();
+    for (var i = 0; i < letters.length; i++) {
+      seen.add(letters[i]);
+      if (marks[i] != Match.absent) found.add(letters[i]);
+    }
+  }
+  return seen.difference(found);
+}
+
 /// The same input callbacks serve the two-page and full-table presentations.
 class KanaKeyboard extends StatefulWidget {
   final bool swipe, showSwipeGuide;
   final VoidCallback? onDisplaySettings;
   final String text;
   final bool full;
+
+  /// Keys drawn gray because earlier guesses showed they are not in the
+  /// answer. They stay pressable, like a paper keyboard with notes on it.
+  final Set<String> absent;
   final double maxTableHeight;
   final ValueChanged<String> onLetter;
   final ValueChanged<KanaChange> onChange;
@@ -60,6 +81,7 @@ class KanaKeyboard extends StatefulWidget {
     this.swipe = true,
     this.showSwipeGuide = false,
     this.onDisplaySettings,
+    this.absent = const {},
   });
 
   static const table = [
@@ -137,6 +159,9 @@ class _KanaKeyboardState extends State<KanaKeyboard> {
                                   label: KanaKeyboard.table[row][column],
                                   letter: true,
                                   large: widget.swipe,
+                                  absent: widget.absent.contains(
+                                    KanaKeyboard.table[row][column],
+                                  ),
                                   tint: const [
                                     Color(0xFFE3EED3),
                                     Color(0xFFFFEDBF),
@@ -263,15 +288,19 @@ class _KanaKeyboardState extends State<KanaKeyboard> {
                   message: '最後の文字を変えます',
                   child: _KanaKey(
                     key: ValueKey('change-${change.name}'),
-                    label:
-                        (switch (change) {
-                          KanaChange.voiced => '濁点 ゛',
-                          KanaChange.halfVoiced => '半濁点 ゜',
-                          KanaChange.small => '小文字',
-                        }) +
-                        (last.isNotEmpty && changeKana(last, change) != last
-                            ? '\n$last→${changeKana(last, change)}'
-                            : ''),
+                    // One short line keeps the letters big: the name
+                    // alone, or the mark and the change it would make.
+                    label: last.isNotEmpty && changeKana(last, change) != last
+                        ? '${switch (change) {
+                            KanaChange.voiced => '゛',
+                            KanaChange.halfVoiced => '゜',
+                            KanaChange.small => '小',
+                          }} $last→${changeKana(last, change)}'
+                        : switch (change) {
+                            KanaChange.voiced => '゛てんてん',
+                            KanaChange.halfVoiced => '゜まる',
+                            KanaChange.small => '小さく',
+                          },
                     onPressed: last.isEmpty || changeKana(last, change) == last
                         ? null
                         : () => widget.onChange(change),
@@ -305,6 +334,7 @@ class _KanaKey extends StatefulWidget {
   final String label;
   final bool letter;
   final bool large;
+  final bool absent;
   final Color tint;
   final VoidCallback? onPressed;
   const _KanaKey({
@@ -312,6 +342,7 @@ class _KanaKey extends StatefulWidget {
     required this.label,
     this.letter = false,
     this.large = false,
+    this.absent = false,
     this.tint = const Color(0xFFEAF0DF),
     required this.onPressed,
   });
@@ -346,14 +377,19 @@ class _KanaKeyState extends State<_KanaKey> {
           ],
         ),
         child: Semantics(
+          hint: widget.absent ? '答えにない文字' : null,
           child: TextButton(
             onPressed: widget.onPressed,
             style: TextButton.styleFrom(
               minimumSize: const Size(48, 48),
               padding: const EdgeInsets.symmetric(horizontal: 4),
-              backgroundColor: widget.tint,
+              backgroundColor: widget.absent
+                  ? const Color(0xFFC9C5BC)
+                  : widget.tint,
               disabledBackgroundColor: const Color(0xFFE8E6DE),
-              foregroundColor: const Color(0xFF294731),
+              foregroundColor: widget.absent
+                  ? const Color(0xFF8E8A80)
+                  : const Color(0xFF294731),
               disabledForegroundColor: const Color(0xFF65675F),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(14),

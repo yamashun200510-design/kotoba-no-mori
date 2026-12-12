@@ -1231,7 +1231,9 @@ class _ForestAppState extends State<ForestApp> with WidgetsBindingObserver {
         ? progress.submitToday(guess)
         : progress.submit(guess);
     if (!accepted) return;
-    if (invitation is StageSession) {
+    if (invitation is StageSession && (invitation! as StageSession).won) {
+      // Pay only on the winning guess: a wrong guess used to claim the reward
+      // first, so the win card then said it was already received.
       final stage = invitation! as StageSession;
       final wasPreviouslyCleared = (journey.stars[stage.stage.id] ?? 0) > 0;
       journey.complete(stage);
@@ -1432,7 +1434,7 @@ class _ForestAppState extends State<ForestApp> with WidgetsBindingObserver {
     ),
   );
 
-  List<Widget> home(BuildContext context) => [
+  List<Widget> home(BuildContext context, {bool fixed = false}) => [
     if (!progress.introductionSeen)
       panel([
         FirstSteps(
@@ -1457,27 +1459,14 @@ class _ForestAppState extends State<ForestApp> with WidgetsBindingObserver {
     const SizedBox(height: 5),
     const Center(child: TaglineRibbon(compact: true)),
     const SizedBox(height: 8),
-    SizedBox(
-      height: (MediaQuery.sizeOf(context).height * .12).clamp(86, 116),
-      width: double.infinity,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(28),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            const Positioned(
-              right: 22,
-              bottom: 10,
-              child: RabbitMascot(
-                key: ValueKey('home-mascot'),
-                width: 104,
-                height: 126,
-              ),
-            ),
-          ],
-        ),
+    if (fixed)
+      Expanded(child: homeRabbitBand())
+    else
+      SizedBox(
+        height: (MediaQuery.sizeOf(context).height * .12).clamp(86, 116),
+        width: double.infinity,
+        child: homeRabbitBand(),
       ),
-    ),
     const SizedBox(height: 4),
     homeSignpost(),
     const SizedBox(height: 2),
@@ -1521,6 +1510,54 @@ class _ForestAppState extends State<ForestApp> with WidgetsBindingObserver {
     const SizedBox(height: 8),
     wallet(),
   ];
+
+  /// The rabbit shrinks to the space it is given, so its ears are never cut
+  /// off on short screens.
+  Widget homeRabbitBand() => const Padding(
+    padding: EdgeInsets.only(right: 22, bottom: 6),
+    child: Align(
+      alignment: Alignment.bottomRight,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.bottomRight,
+        child: RabbitMascot(
+          key: ValueKey('home-mascot'),
+          width: 104,
+          height: 126,
+        ),
+      ),
+    ),
+  );
+
+  /// The home screen never scrolls: the rabbit band takes the spare height,
+  /// and on very short screens the whole page scales down to fit.
+  Widget fixedHome(BuildContext context) => LayoutBuilder(
+    builder: (context, bounds) {
+      final textScale = MediaQuery.textScalerOf(context).scale(1);
+      final minimum = 600 + math.max(0.0, textScale - 1) * 320;
+      final column = SizedBox(
+        key: const ValueKey('fixed-home'),
+        width: bounds.maxWidth,
+        height: math.max(bounds.maxHeight, minimum),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(24, 8, 24, 26),
+          child: Material(
+            color: Colors.transparent,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: home(context, fixed: true),
+            ),
+          ),
+        ),
+      );
+      if (bounds.maxHeight >= minimum) return column;
+      return FittedBox(
+        fit: BoxFit.contain,
+        alignment: Alignment.topCenter,
+        child: column,
+      );
+    },
+  );
 
   Widget homeSignpost() => PressFeedback(
     enabled: !homeTransitioning,
@@ -2546,7 +2583,11 @@ class _ForestAppState extends State<ForestApp> with WidgetsBindingObserver {
                       alignment: Alignment.centerLeft,
                       child: Text(
                         '${index + 1}',
-                        style: const TextStyle(fontSize: 14),
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF4B321F),
+                        ),
                       ),
                     ),
                   ),
@@ -2877,6 +2918,14 @@ class _ForestAppState extends State<ForestApp> with WidgetsBindingObserver {
                                           .toDouble()),
                           text: input.text,
                           full: input.text.characters.length >= length,
+                          // Wait for the newest row to finish flipping
+                          // before its letters turn gray on the keyboard.
+                          absent: absentKana(
+                            currentWord.text,
+                            revealing && currentGuesses.isNotEmpty
+                                ? currentGuesses.take(currentGuesses.length - 1)
+                                : currentGuesses,
+                          ),
                           onLetter: addLetter,
                           onChange: changeLast,
                         ),
@@ -3716,7 +3765,7 @@ class _ForestAppState extends State<ForestApp> with WidgetsBindingObserver {
     ]),
     panel([
       const Text(
-        '一覧のひらがなを押すと、マスに順番に入ります。小さい画面では一覧を上下に動かせます。濁点・半濁点・小文字は最後の文字を変えます。「1文字けす」で戻せます。\n\n時間も回数も制限はありません。\n\nヒントは「ジャンル → 特徴 → 最初の文字」の順に見られます。\n\n同じ文字は、答えにある数だけ ◎ や △ になります。小さい「ゃ」「っ」や「ー」も1文字です。カタカナはひらがなに直します。辞書にないことばも試せます。',
+        '一覧のひらがなを押すと、マスに順番に入ります。小さい画面では一覧を上下に動かせます。「゛てんてん」「゜まる」「小さく」は最後の文字を変えます。「1文字けす」で戻せます。\n\n時間も回数も制限はありません。\n\nヒントは「ジャンル → 特徴 → 最初の文字」の順に見られます。\n\n同じ文字は、答えにある数だけ ◎ や △ になります。小さい「ゃ」「っ」や「ー」も1文字です。カタカナはひらがなに直します。辞書にないことばも試せます。',
       ),
     ]),
     button('あそんでみる', startNormal, primary: true),
@@ -3948,6 +3997,8 @@ class _ForestAppState extends State<ForestApp> with WidgetsBindingObserver {
                                     onNormalModes: () => go('文字数をえらぶ'),
                                     reduceMotion: progress.reduceMotion,
                                   )
+                                : page == 'ホーム' && progress.introductionSeen
+                                ? fixedHome(context)
                                 : ListView(
                                     // Keep each page's scroll position separate so a
                                     // scrolled home list does not offset other pages.

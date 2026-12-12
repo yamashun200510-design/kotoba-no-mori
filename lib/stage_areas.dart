@@ -236,7 +236,9 @@ AreaPalette paletteFor(ForestArea area) {
     AreaSeason.summer => (const Color(0xFF4FA35A), const Color(0xFF2F7A43)),
     AreaSeason.autumn => (const Color(0xFFE08A3C), const Color(0xFFB85A2B)),
     AreaSeason.winter => (const Color(0xFF9DB0A5), const Color(0xFF6D8077)),
-    AreaSeason.dusk ||
+    // Grass lit by the setting sun, so the dusk meadow reads as a meadow
+    // and not as sand.
+    AreaSeason.dusk => (const Color(0xFF8FA552), const Color(0xFF6A7F3C)),
     AreaSeason.special => (const Color(0xFFB79A4C), const Color(0xFF8A6C35)),
   };
   final accents = switch (area.season) {
@@ -266,12 +268,12 @@ AreaPalette paletteFor(ForestArea area) {
       const Color(0xFFD9C27A),
       const Color(0xFFC4A55C),
     ),
-    (_, AreaSeason.dusk) => (const Color(0xFFE2C77E), const Color(0xFFC9A75E)),
+    (_, AreaSeason.dusk) => (const Color(0xFFB9BE72), const Color(0xFF9EA65C)),
     (_, AreaSeason.summer) => (
       const Color(0xFF9CCB6A),
       const Color(0xFF7FB255),
     ),
-    _ => (const Color(0xFFB5DB86), const Color(0xFF98C76E)),
+    _ => (const Color(0xFFA6D574), const Color(0xFF8BC25E)),
   };
   final snowy = area.season == AreaSeason.winter;
   return AreaPalette(

@@ -74,7 +74,7 @@ void main() {
     await open(tester, progress: Progress(coins: 500, reduceMotion: true));
     await tester.tap(find.text('ホーム'));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('わたしの森'), 150);
+    // The home screen is fixed (no scrolling).
     await tester.pumpAndSettle();
     await tester.tap(find.text('わたしの森'));
     await tester.pumpAndSettle();
@@ -210,10 +210,7 @@ void main() {
     );
     await tester.tap(find.text('ホーム'));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('home-menu-わたしの森')),
-      150,
-    );
+    // The home screen is fixed (no scrolling).
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('home-menu-わたしの森')));
     await tester.pumpAndSettle();
@@ -568,7 +565,7 @@ void main() {
     await tester.tap(find.text('ホーム'));
     await tester.pumpAndSettle();
     final daily = find.text('今日のことば');
-    await tester.scrollUntilVisible(daily, 150);
+    // The home screen is fixed (no scrolling).
     await tester.pumpAndSettle();
     await tester.ensureVisible(daily);
     await tester.pumpAndSettle();
@@ -597,7 +594,7 @@ void main() {
     await enterPastTitle(tester);
     await tester.pumpAndSettle();
     final cleared = find.text('本日はクリア済み');
-    await tester.scrollUntilVisible(cleared, 150);
+    // The home screen is fixed (no scrolling).
     await tester.pumpAndSettle();
     await tester.tap(cleared);
     await tester.pumpAndSettle();
